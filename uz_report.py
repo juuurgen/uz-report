@@ -14,7 +14,6 @@ pathlib.Path("raw").mkdir(exist_ok=True)
 names = list(C.STATIONS); N = len(names)
 idx = {n: i for i, n in enumerate(names)}
 MISSING = "vypredané / chyba"
-ACTIONS_URL = "https://github.com/juuurgen/uz-report/actions/workflows/report.yml"
 
 IMPS = ["safari17_0", "chrome"]
 imp_i = 0
@@ -146,17 +145,17 @@ td,th{border:1px solid #ccc;padding:3px 6px;text-align:center}th{background:#f2f
 .pN{background:#92d050;font-weight:bold}.p2{background:#ffff00;font-weight:bold}.p3{background:#ffc000;font-weight:bold}
 .p4{background:#ff0000;color:#fff;font-weight:bold}.p5{background:#da70d6;font-weight:bold}.pZ{background:#a6a6a6;font-weight:bold}.pq{background:#eee;color:#666}
 .w{background:#ffe0e0;padding:8px}
-.btn{display:inline-block;padding:6px 12px;background:#0b5fff;color:#fff;border-radius:4px;text-decoration:none}
-.box{background:#fff7d6;border:1px solid #e6c200;padding:8px;margin:10px 0;font-size:13px}</style>"""]
+.box{background:#eef4ff;border:1px solid #9bb8f0;padding:8px 12px;margin:10px 0;font-size:13px}</style>"""]
 html.append(f"<h1>Obsadenosť vlakov (UZ)</h1><p>Aktualizované: {now} · chýb: {errors} · captcha: {captchas} · "
             f"<a href='uz.csv'>CSV</a></p>")
-html.append(f"<div class=box>Stránka sa aktualizuje automaticky každý deň okolo 4:00. Aktualizácia trvá približne 15 minút, "
-            f"preto ručnú aktualizáciu spúšťajte iba v nutnom prípade a nekliknite viackrát. "
-            f"Tlačidlo otvorí GitHub (vyžaduje prístup do repozitára), tam kliknite Run workflow.<br><br>"
-            f"<a class=btn href='{ACTIONS_URL}' target=_blank rel=noopener>🔄 Ručná aktualizácia</a></div>")
+html.append("<div class=box><b>Automatická aktualizácia 7× denne</b> (každých 3,5 hodiny, od 5:00 UTC):<br>"
+            "5:00, 8:30, 12:00, 15:30, 19:00, 22:30 a 2:00 UTC, čo je v zime (SEČ = UTC+1) "
+            "6:00, 9:30, 13:00, 16:30, 20:00, 23:30 a 3:00; v lete (SELČ = UTC+2) o hodinu neskôr.<br>"
+            "Každá aktualizácia trvá ničo cez 30 minút a GitHub ju môže spustiť s oneskorením. "
+            "Presný čas posledného zberu je v riadku „Aktualizované“ vyššie.</div>")
 html.append(f"<p>Čísla = voľné miesta na úseku. Čas odchodu je kyjevský. "
             f"„{MISSING}“ = UZ nevrátilo žiadne miesta (vypredané, vlak nejazdí alebo chyba zberu). "
-            f"Stpec „Uplatniť“ vychádza z tabuľky pravidiel: obs = obsadené, 1 = zostala len 1. trieda, prázdne = voľné.</p>")
+            f"Stĺpec „Uplatniť“ vychádza z tabuľky pravidiel: obs = obsadené, 1 = zostala len 1. trieda, prázdne = voľné.</p>")
 html.append("<p><b>Legenda:</b> N nevybráno · 2 normál · 3 stred · 4 špička · 5 superšpička · Z zákaz predaja · ? bez dát</p>")
 if blocked:
     html.append("<p class=w>Zber bol prerušený (captcha UZ), dáta sú neúplné.</p>")
