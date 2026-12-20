@@ -148,12 +148,11 @@ td,th{border:1px solid #ccc;padding:3px 6px;text-align:center}th{background:#f2f
 .box{background:#eef4ff;border:1px solid #9bb8f0;padding:8px 12px;margin:10px 0;font-size:13px}</style>"""]
 html.append(f"<h1>Obsadenosť vlakov (UZ)</h1><p>Aktualizované: {now} · chýb: {errors} · captcha: {captchas} · "
             f"<a href='uz.csv'>CSV</a></p>")
-html.append("<div class=box><b>Automatická aktualizácia 7× denne</b> (každých 3,5 hodiny, od 5:00 UTC):<br>"
-            "5:00, 8:30, 12:00, 15:30, 19:00, 22:30 a 2:00 UTC, čo je v zime (SEČ = UTC+1) "
-            "6:00, 9:30, 13:00, 16:30, 20:00, 23:30 a 3:00; v lete (SELČ = UTC+2) o hodinu neskôr.<br>"
-            "Každá aktualizácia trvá ničo cez 30 minút a GitHub ju môže spustiť s oneskorením. "
+html.append("<div class=box><b>Automatická aktualizácia 7× denne</b> (každých 3,5 hodiny)<br>"
+            "6:00, 9:30, 13:00, 16:30, 20:00, 23:30 a 3:00.<br>"
+            "Každá aktualizácia trvá ničo cez 30 minút a to treba pripočítať ku času kedy začala. "
             "Presný čas posledného zberu je v riadku „Aktualizované“ vyššie.</div>")
-html.append(f"<p>Čísla = voľné miesta na úseku. Čas odchodu je kyjevský. "
+html.append(f"<p>Čísla = voľné miesta na úseku. Čas odchodu je z Přemyšle."
             f"„{MISSING}“ = UZ nevrátilo žiadne miesta (vypredané, vlak nejazdí alebo chyba zberu). "
             f"Stĺpec „Uplatniť“ vychádza z tabuľky pravidiel: obs = obsadené, 1 = zostala len 1. trieda, prázdne = voľné.</p>")
 html.append("<p><b>Legenda:</b> N nevybráno · 2 normál · 3 stred · 4 špička · 5 superšpička · Z zákaz predaja · ? bez dát</p>")
