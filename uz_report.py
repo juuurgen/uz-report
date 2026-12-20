@@ -13,15 +13,21 @@ pathlib.Path("raw").mkdir(exist_ok=True)
 names = list(C.STATIONS); N = len(names)
 idx = {n: i for i, n in enumerate(names)}
 
+IMPS = ["safari17_0", "chrome"]
+imp_i = 0
 S = None
-def new_session():
-    global S
-    S = cr.Session(impersonate="chrome")
+def new_session(rotate=False):
+    global S, imp_i
+    if rotate:
+        imp_i += 1
+    imp = IMPS[imp_i % len(IMPS)]
+    S = cr.Session(impersonate=imp)
     S.headers.update({
         "accept": "application/json", "accept-language": "en",
         "origin": "https://booking.uz.gov.ua", "referer": "https://booking.uz.gov.ua/",
         "x-client-locale": "en", "x-session-id": str(uuid.uuid4()),
         "x-user-agent": "UZ/2 Web/1 User/guest"})
+    print("session:", imp)
 new_session()
 
 class Captcha(Exception): pass
@@ -82,7 +88,7 @@ for i in range(C.DAYS_AHEAD):
                 captchas += 1
                 print("CAPTCHA", date, a, b, "pokus", attempt + 1)
                 time.sleep(C.CAPTCHA_WAIT * (attempt + 1))
-                new_session()
+                new_session(rotate=True)
             except Exception as e:
                 errors += 1; print("ERR", date, a, b, e); break
         else:
