@@ -15,6 +15,6 @@ FULL_MATRIX = False          # True = vsetky dvojice stanic
 TRAIN_NUMBERS = ["706", "715"]  # porovnava sa len ciselna cast; prazdne = vsetky vlaky
 CLASSES_SHOWN = None         # None = vsetky triedy; alebo napr. ["C1", "C2"]
 DAYS_AHEAD = 31
-SLEEP = 4.0                  # pauza medzi dotazmi (s)
-JITTER = 2.0                 # nahodna pridavna pauza (s)
+SLEEP = 1.0                  # pauza medzi dotazmi (s)
+JITTER = 1.0                 # nahodna pridavna pauza (s)
 CAPTCHA_WAIT = 120           # cakanie po captche (s), nasobi sa poctom pokusu

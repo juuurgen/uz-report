@@ -13,6 +13,7 @@ pathlib.Path("raw").mkdir(exist_ok=True)
 names = list(C.STATIONS); N = len(names)
 idx = {n: i for i, n in enumerate(names)}
 MISSING = "vypredané / chyba"
+ACTIONS_URL = "https://github.com/juuurgen/uz-report/actions/workflows/report.yml"
 
 IMPS = ["safari17_0", "chrome"]
 imp_i = 0
@@ -117,9 +118,16 @@ html = ["""<!doctype html><meta charset=utf-8><title>UZ obsadenosť</title>
 td,th{border:1px solid #ccc;padding:3px 6px;text-align:center}th{background:#f2f2f2}
 .z{background:#c8f0c8}.o{background:#ffe8a8}.r{background:#ffb3b3}.n{color:#999}
 .v{background:#e6e6e6;color:#a00;font-size:10px}
-.w{background:#ffe0e0;padding:8px}</style>"""]
+.w{background:#ffe0e0;padding:8px}
+.btn{display:inline-block;padding:6px 12px;background:#0b5fff;color:#fff;border-radius:4px;text-decoration:none}
+.box{background:#fff7d6;border:1px solid #e6c200;padding:8px;margin:10px 0;font-size:13px}</style>"""]
 html.append(f"<h1>Obsadenosť vlakov (UZ)</h1><p>Aktualizované: {now} · chýb: {errors} · captcha: {captchas} · "
-            f"<a href='uz.csv'>CSV</a></p><p>Čísla = voľné miesta na úseku od odchodovej stanice po danú zastávku. Čas odchodu je kyjevský. "
+            f"<a href='uz.csv'>CSV</a></p>")
+html.append(f"<div class=box>Stránka sa aktualizuje automaticky každý deň okolo 4:00. Aktualizácia trvá približne 15 minút, "
+            f"preto ručnú aktualizáciu spúšťajte iba v nutnom prípade a nekliknite viackrát. "
+            f"Tlačidlo otvorí GitHub (vyžaduje prístup do repozitára), tam kliknite Run workflow.<br><br>"
+            f"<a class=btn href='{ACTIONS_URL}' target=_blank rel=noopener>🔄 Ručná aktualizácia</a></div>")
+html.append(f"<p>Čísla = voľné miesta na úseku od odchodovej stanice po danú zastávku. Čas odchodu je kyjevský. "
             f"„{MISSING}“ = UZ nevrátilo žiadne miesta (vypredané, vlak nejazdí alebo chyba zberu).</p>")
 if blocked:
     html.append("<p class=w>Zber bol prerušený (captcha UZ), dáta sú neúplné.</p>")
