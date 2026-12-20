@@ -152,7 +152,7 @@ html.append("<div class=box><b>Automatická aktualizácia 7× denne</b> (každý
             "6:00, 9:30, 13:00, 16:30, 20:00, 23:30 a 3:00.<br>"
             "Každá aktualizácia trvá ničo cez 30 minút a to treba pripočítať ku času kedy začala. "
             "Presný čas posledného zberu je v riadku „Aktualizované“ vyššie.</div>")
-html.append(f"<p>Čísla = voľné miesta na úseku. Čas odchodu je z Přemyšle."
+html.append(f"<p>Čísla = voľné miesta na úseku. "
             f"„{MISSING}“ = UZ nevrátilo žiadne miesta (vypredané, vlak nejazdí alebo chyba zberu). "
             f"Stĺpec „Uplatniť“ vychádza z tabuľky pravidiel: obs = obsadené, 1 = zostala len 1. trieda, prázdne = voľné.</p>")
 html.append("<p><b>Legenda:</b> N nevybráno · 2 normál · 3 stred · 4 špička · 5 superšpička · Z zákaz predaja · ? bez dát</p>")
@@ -162,8 +162,7 @@ if blocked:
 for d in ("fwd", "rev"):
     gd = df[df["dir"] == d]
     for train, g in gd.groupby("train"):
-        dep = g["dep"].iloc[0] if g["dep"].notna().any() else ""
-        html.append(f"<h2>{DIR_TITLE[d]} · vlak {train} · odchod {dep}</h2>")
+        html.append(f"<h2>{DIR_TITLE[d]} · vlak {train}</h2>")
         tdates = set(g["date"])
         g = g.assign(pair=g["from"] + " → " + g["to"], clsl=g["cls"].map(lambda c: CLS_LABEL.get(c, c)))
         p = g.pivot_table(index="date", columns=["pair", "clsl"], values="free", aggfunc="sum")

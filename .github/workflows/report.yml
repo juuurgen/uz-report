@@ -1,8 +1,7 @@
 name: UZ report
 on:
   schedule:
-    - cron: "0 2,5,12,19 * * *"
-    - cron: "30 8,15,22 * * *"
+    - cron: "0 1-23/2 * * *"
   workflow_dispatch:
 permissions:
   contents: read
