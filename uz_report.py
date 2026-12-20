@@ -3,6 +3,7 @@ from zoneinfo import ZoneInfo
 from curl_cffi import requests as cr
 import pandas as pd
 import config as C
+import rules as R
 
 TZ = ZoneInfo("Europe/Bratislava")
 KYIV = ZoneInfo("Europe/Kyiv")
@@ -35,13 +36,12 @@ new_session()
 class Captcha(Exception): pass
 
 def make_pairs():
-    pairs = []
-    for a in names:
-        for b in names:
-            if a == b: continue
-            if C.FULL_MATRIX or a in (names[0], names[-1]):
-                pairs.append((a, b))
-    return pairs
+    if C.FULL_MATRIX:
+        return [(a, b) for a in names for b in names if a != b]
+    org = names[0]
+    fwd = [(org, b) for b in names[1:]]
+    rev = [(a, org) for a in names[1:]]
+    return fwd + rev
 
 def direction(a, b): return "fwd" if idx[a] < idx[b] else "rev"
 def pos(n, d): return idx[n] if d == "fwd" else N - 1 - idx[n]
@@ -78,7 +78,7 @@ def parse(data):
 
 pairs = make_pairs()
 all_dates = [(today + dt.timedelta(days=i)).isoformat() for i in range(C.DAYS_AHEAD)]
-rows, errors, captchas, saved, blocked = [], 0, 0, False, False
+rows, ok, errors, captchas, saved, blocked = [], set(), 0, 0, False, False
 for date in all_dates:
     if blocked: break
     for a, b in pairs:
@@ -96,6 +96,7 @@ for date in all_dates:
         else:
             blocked = True; break
         if data is not None:
+            ok.add((date, a, b))
             if not saved:
                 pathlib.Path("raw/sample.json").write_text(
                     json.dumps(data, ensure_ascii=False, indent=2)); saved = True
@@ -112,12 +113,38 @@ if df.empty:
 df["free"] = pd.to_numeric(df["free"], errors="coerce")
 df.to_csv(pub / "uz.csv", index=False)
 
+def status(g, date, a, b):
+    if (date, a, b) not in ok:
+        return None
+    s = g[(g["date"] == date) & (g["from"] == a) & (g["to"] == b)]
+    if s.empty:
+        return "obs"
+    fr = s["free"].fillna(0)
+    isfirst = s["cls"].isin(R.FIRST_CLASS)
+    if fr[~isfirst].sum() > 0:
+        return ""
+    if fr[isfirst].sum() > 0:
+        return "1"
+    return "obs"
+
+def decide(g, date, d, tdates):
+    sts = []
+    for s in R.KEY_STATIONS:
+        a, b = (names[0], s) if d == "fwd" else (s, names[0])
+        sts.append(status(g, date, a, b))
+    if None in sts or date not in tdates:
+        return R.LEVELS["?"], ""
+    lvl, ban = R.RULES[tuple(sts)]
+    return R.LEVELS[lvl], R.BAN[d].get(ban, "")
+
 now = dt.datetime.now(TZ).strftime("%d.%m.%Y %H:%M")
 html = ["""<!doctype html><meta charset=utf-8><title>UZ obsadenosť</title>
 <style>body{font-family:sans-serif;margin:20px}table{border-collapse:collapse;font-size:12px}
 td,th{border:1px solid #ccc;padding:3px 6px;text-align:center}th{background:#f2f2f2}
 .z{background:#c8f0c8}.o{background:#ffe8a8}.r{background:#ffb3b3}.n{color:#999}
 .v{background:#e6e6e6;color:#a00;font-size:10px}
+.pN{background:#92d050;font-weight:bold}.p2{background:#ffff00;font-weight:bold}.p3{background:#ffc000;font-weight:bold}
+.p4{background:#ff0000;color:#fff;font-weight:bold}.p5{background:#da70d6;font-weight:bold}.pZ{background:#a6a6a6;font-weight:bold}.pq{background:#eee;color:#666}
 .w{background:#ffe0e0;padding:8px}
 .btn{display:inline-block;padding:6px 12px;background:#0b5fff;color:#fff;border-radius:4px;text-decoration:none}
 .box{background:#fff7d6;border:1px solid #e6c200;padding:8px;margin:10px 0;font-size:13px}</style>"""]
@@ -127,8 +154,10 @@ html.append(f"<div class=box>Stránka sa aktualizuje automaticky každý deň ok
             f"preto ručnú aktualizáciu spúšťajte iba v nutnom prípade a nekliknite viackrát. "
             f"Tlačidlo otvorí GitHub (vyžaduje prístup do repozitára), tam kliknite Run workflow.<br><br>"
             f"<a class=btn href='{ACTIONS_URL}' target=_blank rel=noopener>🔄 Ručná aktualizácia</a></div>")
-html.append(f"<p>Čísla = voľné miesta na úseku od odchodovej stanice po danú zastávku. Čas odchodu je kyjevský. "
-            f"„{MISSING}“ = UZ nevrátilo žiadne miesta (vypredané, vlak nejazdí alebo chyba zberu).</p>")
+html.append(f"<p>Čísla = voľné miesta na úseku. Čas odchodu je kyjevský. "
+            f"„{MISSING}“ = UZ nevrátilo žiadne miesta (vypredané, vlak nejazdí alebo chyba zberu). "
+            f"Stpec „Uplatniť“ vychádza z tabuľky pravidiel: obs = obsadené, 1 = zostala len 1. trieda, prázdne = voľné.</p>")
+html.append("<p><b>Legenda:</b> N nevybráno · 2 normál · 3 stred · 4 špička · 5 superšpička · Z zákaz predaja · ? bez dát</p>")
 if blocked:
     html.append("<p class=w>Zber bol prerušený (captcha UZ), dáta sú neúplné.</p>")
 
@@ -137,6 +166,7 @@ for d in ("fwd", "rev"):
     for train, g in gd.groupby("train"):
         dep = g["dep"].iloc[0] if g["dep"].notna().any() else ""
         html.append(f"<h2>{DIR_TITLE[d]} · vlak {train} · odchod {dep}</h2>")
+        tdates = set(g["date"])
         g = g.assign(pair=g["from"] + " → " + g["to"], clsl=g["cls"].map(lambda c: CLS_LABEL.get(c, c)))
         p = g.pivot_table(index="date", columns=["pair", "clsl"], values="free", aggfunc="sum")
         pairs_d = sorted([(a, b) for a, b in pairs if direction(a, b) == d],
@@ -145,10 +175,15 @@ for d in ("fwd", "rev"):
         classes = sorted(g["clsl"].unique(), key=lambda c: (cls_order.index(c) if c in cls_order else 9, c))
         cols = pd.MultiIndex.from_tuples([(a + " → " + b, c) for a, b in pairs_d for c in classes])
         p = p.reindex(index=all_dates, columns=cols)
-        html.append(p.to_html(na_rep=MISSING, float_format="%.0f"))
+        disp = p.apply(lambda col: col.map(lambda v: MISSING if pd.isna(v) else str(int(v))))
+        res = [decide(g, dte, d, tdates) for dte in all_dates]
+        disp[("Uplatniť", "Pásmo")] = [r[0] for r in res]
+        disp[("Uplatniť", "Dodatok")] = [r[1] for r in res]
+        html.append(disp.to_html())
 
 html.append("""<script>document.querySelectorAll('td').forEach(c=>{
-const t=c.textContent.trim();const v=parseInt(t);
-if(t.startsWith('vyp')){c.className='v'}else if(isNaN(v)){c.className='n'}else if(v<=5){c.className='r'}else if(v<=20){c.className='o'}else{c.className='z'}});</script>""")
+const t=c.textContent.trim();const v=parseInt(t);const m=t.match(/^([N2345Z?]): /);
+if(m){c.className='p'+(m[1]=='?'?'q':m[1])}
+else if(t.startsWith('vyp')){c.className='v'}else if(isNaN(v)){c.className='n'}else if(v<=5){c.className='r'}else if(v<=20){c.className='o'}else{c.className='z'}});</script>""")
 (pub / "index.html").write_text("\n".join(html), encoding="utf-8")
 print("rows:", len(df), "errors:", errors, "captcha:", captchas)
