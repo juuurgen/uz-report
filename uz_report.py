@@ -1,6 +1,7 @@
-import sys, json, time, uuid, random, pathlib, datetime as dt
+import sys, re, json, time, uuid, random, pathlib, datetime as dt
 from zoneinfo import ZoneInfo
-import requests, pandas as pd
+from curl_cffi import requests as cr
+import pandas as pd
 import config as C
 
 TZ = ZoneInfo("Europe/Bratislava")
@@ -12,12 +13,13 @@ pathlib.Path("raw").mkdir(exist_ok=True)
 names = list(C.STATIONS); N = len(names)
 idx = {n: i for i, n in enumerate(names)}
 
-S = requests.Session()
+S = None
 def new_session():
+    global S
+    S = cr.Session(impersonate="chrome")
     S.headers.update({
         "accept": "application/json", "accept-language": "en",
         "origin": "https://booking.uz.gov.ua", "referer": "https://booking.uz.gov.ua/",
-        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
         "x-client-locale": "en", "x-session-id": str(uuid.uuid4()),
         "x-user-agent": "UZ/2 Web/1 User/guest"})
 new_session()
@@ -42,13 +44,18 @@ CLS_LABEL = {"C1": "1. trieda", "C2": "2. trieda",
 def norm_cls(c):
     return str(c).replace("С", "C").upper()
 
+def train_no(s):
+    m = re.match(r"\d+", s)
+    return m.group() if m else s
+
 def fetch(a, b, date):
     r = S.get(C.BASE_URL + "/trips", timeout=30, params={
         "with_transfers": 0, "with_mixed_transfers": 0, "date": date,
         "station_from_id": C.STATIONS[a], "station_to_id": C.STATIONS[b]})
     if r.status_code == 441:
         raise Captcha()
-    r.raise_for_status()
+    if r.status_code != 200:
+        raise RuntimeError("HTTP %s" % r.status_code)
     return r.json()
 
 def parse(data):
@@ -76,8 +83,6 @@ for i in range(C.DAYS_AHEAD):
                 print("CAPTCHA", date, a, b, "pokus", attempt + 1)
                 time.sleep(C.CAPTCHA_WAIT * (attempt + 1))
                 new_session()
-            except requests.HTTPError as e:
-                errors += 1; print("HTTP", e.response.status_code, date, a, b); break
             except Exception as e:
                 errors += 1; print("ERR", date, a, b, e); break
         else:
@@ -87,7 +92,7 @@ for i in range(C.DAYS_AHEAD):
                 pathlib.Path("raw/sample.json").write_text(
                     json.dumps(data, ensure_ascii=False, indent=2)); saved = True
             for x in parse(data):
-                if C.TRAIN_NUMBERS and x["train"] not in C.TRAIN_NUMBERS: continue
+                if C.TRAIN_NUMBERS and train_no(x["train"]) not in C.TRAIN_NUMBERS: continue
                 if C.CLASSES_SHOWN and x["cls"] not in C.CLASSES_SHOWN: continue
                 rows.append({"date": date, "from": a, "to": b,
                              "dir": direction(a, b), **x})

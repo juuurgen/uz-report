@@ -12,8 +12,8 @@ STATIONS = {
 }
 
 FULL_MATRIX = False          # True = vsetky dvojice stanic
-TRAIN_NUMBERS = []           # napr. ["706Л"]; prazdne = vsetky vlaky
-CLASSES_SHOWN = ["C1", "C2"] # None = zobraz aj ostatne triedy
+TRAIN_NUMBERS = ["706", "715"]  # porovnava sa len ciselna cast; prazdne = vsetky vlaky
+CLASSES_SHOWN = None         # None = vsetky triedy; alebo napr. ["C1", "C2"]
 DAYS_AHEAD = 31
 SLEEP = 4.0                  # pauza medzi dotazmi (s)
 JITTER = 2.0                 # nahodna pridavna pauza (s)
