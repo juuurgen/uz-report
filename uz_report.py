@@ -12,6 +12,7 @@ pathlib.Path("raw").mkdir(exist_ok=True)
 
 names = list(C.STATIONS); N = len(names)
 idx = {n: i for i, n in enumerate(names)}
+MISSING = "vypredané / chyba"
 
 IMPS = ["safari17_0", "chrome"]
 imp_i = 0
@@ -75,10 +76,10 @@ def parse(data):
                    "cls": norm_cls(wc.get("id")), "free": wc.get("free_seats")}
 
 pairs = make_pairs()
+all_dates = [(today + dt.timedelta(days=i)).isoformat() for i in range(C.DAYS_AHEAD)]
 rows, errors, captchas, saved, blocked = [], 0, 0, False, False
-for i in range(C.DAYS_AHEAD):
+for date in all_dates:
     if blocked: break
-    date = (today + dt.timedelta(days=i)).isoformat()
     for a, b in pairs:
         data = None
         for attempt in range(3):
@@ -115,9 +116,11 @@ html = ["""<!doctype html><meta charset=utf-8><title>UZ obsadenosť</title>
 <style>body{font-family:sans-serif;margin:20px}table{border-collapse:collapse;font-size:12px}
 td,th{border:1px solid #ccc;padding:3px 6px;text-align:center}th{background:#f2f2f2}
 .z{background:#c8f0c8}.o{background:#ffe8a8}.r{background:#ffb3b3}.n{color:#999}
+.v{background:#e6e6e6;color:#a00;font-size:10px}
 .w{background:#ffe0e0;padding:8px}</style>"""]
 html.append(f"<h1>Obsadenosť vlakov (UZ)</h1><p>Aktualizované: {now} · chýb: {errors} · captcha: {captchas} · "
-            f"<a href='uz.csv'>CSV</a></p><p>Čísla = voľné miesta na úseku od odchodovej stanice po danú zastávku. Čas odchodu je kyjevský.</p>")
+            f"<a href='uz.csv'>CSV</a></p><p>Čísla = voľné miesta na úseku od odchodovej stanice po danú zastávku. Čas odchodu je kyjevský. "
+            f"„{MISSING}“ = UZ nevrátilo žiadne miesta (vypredané, vlak nejazdí alebo chyba zberu).</p>")
 if blocked:
     html.append("<p class=w>Zber bol prerušený (captcha UZ), dáta sú neúplné.</p>")
 
@@ -128,14 +131,16 @@ for d in ("fwd", "rev"):
         html.append(f"<h2>{DIR_TITLE[d]} · vlak {train} · odchod {dep}</h2>")
         g = g.assign(pair=g["from"] + " → " + g["to"], clsl=g["cls"].map(lambda c: CLS_LABEL.get(c, c)))
         p = g.pivot_table(index="date", columns=["pair", "clsl"], values="free", aggfunc="sum")
-        order = {(a + " → " + b): (pos(a, d), pos(b, d)) for a, b in pairs if direction(a, b) == d}
+        pairs_d = sorted([(a, b) for a, b in pairs if direction(a, b) == d],
+                         key=lambda x: (pos(x[0], d), pos(x[1], d)))
         cls_order = [CLS_LABEL.get(c, c) for c in (C.CLASSES_SHOWN or [])]
-        cols = sorted(p.columns, key=lambda c: (order.get(c[0], (99, 99)),
-                      cls_order.index(c[1]) if c[1] in cls_order else 9))
-        html.append(p[cols].to_html(na_rep="–", float_format="%.0f"))
+        classes = sorted(g["clsl"].unique(), key=lambda c: (cls_order.index(c) if c in cls_order else 9, c))
+        cols = pd.MultiIndex.from_tuples([(a + " → " + b, c) for a, b in pairs_d for c in classes])
+        p = p.reindex(index=all_dates, columns=cols)
+        html.append(p.to_html(na_rep=MISSING, float_format="%.0f"))
 
 html.append("""<script>document.querySelectorAll('td').forEach(c=>{
-const v=parseInt(c.textContent);
-if(isNaN(v)){c.className='n'}else if(v<=5){c.className='r'}else if(v<=20){c.className='o'}else{c.className='z'}});</script>""")
+const t=c.textContent.trim();const v=parseInt(t);
+if(t.startsWith('vyp')){c.className='v'}else if(isNaN(v)){c.className='n'}else if(v<=5){c.className='r'}else if(v<=20){c.className='o'}else{c.className='z'}});</script>""")
 (pub / "index.html").write_text("\n".join(html), encoding="utf-8")
 print("rows:", len(df), "errors:", errors, "captcha:", captchas)
