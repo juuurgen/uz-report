@@ -1,0 +1,30 @@
+name: UZ test
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install curl_cffi
+      - name: Runner IP
+        run: curl -s https://ipinfo.io/org
+      - name: Test UZ API
+        run: |
+          python - <<'EOF'
+          import uuid
+          from curl_cffi import requests as cr
+          u = "https://app.uz.gov.ua/api/v4/trips?with_transfers=0&with_mixed_transfers=0&date=%s&station_from_id=5100096&station_to_id=2218000"
+          for date in ["2026-12-28", "2026-12-20"]:
+              for imp in ["chrome", "chrome124", "safari17_0"]:
+                  H = {"accept": "application/json", "accept-language": "en",
+                       "origin": "https://booking.uz.gov.ua", "referer": "https://booking.uz.gov.ua/",
+                       "x-client-locale": "en", "x-session-id": str(uuid.uuid4()),
+                       "x-user-agent": "UZ/2 Web/1 User/guest"}
+                  try:
+                      r = cr.get(u % date, headers=H, impersonate=imp, timeout=30)
+                      print(date, imp, r.status_code)
+                  except Exception as e:
+                      print(date, imp, "ERR", e)
+          EOF
