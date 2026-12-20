@@ -1,18 +1,28 @@
-import os, sys, json, time, pathlib, datetime as dt
+import sys, json, time, uuid, random, pathlib, datetime as dt
 from zoneinfo import ZoneInfo
 import requests, pandas as pd
 import config as C
 
 TZ = ZoneInfo("Europe/Bratislava")
+KYIV = ZoneInfo("Europe/Kyiv")
 today = dt.datetime.now(TZ).date()
-H = dict(C.HEADERS)
-if os.getenv("UZ_TOKEN"):
-    H["Authorization"] = "Bearer " + os.environ["UZ_TOKEN"]
 pub = pathlib.Path("public"); pub.mkdir(exist_ok=True)
 pathlib.Path("raw").mkdir(exist_ok=True)
 
-names = list(C.STOPS); N = len(names)
+names = list(C.STATIONS); N = len(names)
 idx = {n: i for i, n in enumerate(names)}
+
+S = requests.Session()
+def new_session():
+    S.headers.update({
+        "accept": "application/json", "accept-language": "en",
+        "origin": "https://booking.uz.gov.ua", "referer": "https://booking.uz.gov.ua/",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "x-client-locale": "en", "x-session-id": str(uuid.uuid4()),
+        "x-user-agent": "UZ/2 Web/1 User/guest"})
+new_session()
+
+class Captcha(Exception): pass
 
 def make_pairs():
     pairs = []
@@ -33,25 +43,46 @@ def norm_cls(c):
     return str(c).replace("С", "C").upper()
 
 def fetch(a, b, date):
-    r = requests.get(C.BASE_URL + C.TRIPS_PATH, headers=H, timeout=30,
-        params={C.PARAM_FROM: C.STOPS[a], C.PARAM_TO: C.STOPS[b], C.PARAM_DATE: date})
+    r = S.get(C.BASE_URL + "/trips", timeout=30, params={
+        "with_transfers": 0, "with_mixed_transfers": 0, "date": date,
+        "station_from_id": C.STATIONS[a], "station_to_id": C.STATIONS[b]})
+    if r.status_code == 441:
+        raise Captcha()
     r.raise_for_status()
     return r.json()
 
-def parse(data):   # UPRAV podla raw/sample.json
-    trips = data.get("direct", data) if isinstance(data, dict) else data
-    for t in trips:
+def parse(data):
+    for t in (data.get("direct") or []):
         tr = t.get("train", {})
+        dep = ""
+        if t.get("depart_at"):
+            dep = dt.datetime.fromtimestamp(t["depart_at"], KYIV).strftime("%H:%M")
         for wc in tr.get("wagon_classes", []):
-            yield {"train": str(tr.get("number")), "dep": t.get("departure_at"),
+            yield {"train": str(tr.get("number")), "dep": dep,
                    "cls": norm_cls(wc.get("id")), "free": wc.get("free_seats")}
 
-rows, errors, saved = [], 0, False
+pairs = make_pairs()
+rows, errors, captchas, saved, blocked = [], 0, 0, False, False
 for i in range(C.DAYS_AHEAD):
+    if blocked: break
     date = (today + dt.timedelta(days=i)).isoformat()
-    for a, b in make_pairs():
-        try:
-            data = fetch(a, b, date)
+    for a, b in pairs:
+        data = None
+        for attempt in range(3):
+            try:
+                data = fetch(a, b, date); break
+            except Captcha:
+                captchas += 1
+                print("CAPTCHA", date, a, b, "pokus", attempt + 1)
+                time.sleep(C.CAPTCHA_WAIT * (attempt + 1))
+                new_session()
+            except requests.HTTPError as e:
+                errors += 1; print("HTTP", e.response.status_code, date, a, b); break
+            except Exception as e:
+                errors += 1; print("ERR", date, a, b, e); break
+        else:
+            blocked = True; break
+        if data is not None:
             if not saved:
                 pathlib.Path("raw/sample.json").write_text(
                     json.dumps(data, ensure_ascii=False, indent=2)); saved = True
@@ -60,13 +91,7 @@ for i in range(C.DAYS_AHEAD):
                 if C.CLASSES_SHOWN and x["cls"] not in C.CLASSES_SHOWN: continue
                 rows.append({"date": date, "from": a, "to": b,
                              "dir": direction(a, b), **x})
-        except requests.HTTPError as e:
-            errors += 1
-            print("HTTP", e.response.status_code, date, a, b)
-            if e.response.status_code in (401, 403, 429): sys.exit(1)
-        except Exception as e:
-            errors += 1; print("ERR", date, a, b, e)
-        time.sleep(C.SLEEP)
+        time.sleep(C.SLEEP + random.random() * C.JITTER)
 
 df = pd.DataFrame(rows)
 if df.empty:
@@ -78,18 +103,21 @@ now = dt.datetime.now(TZ).strftime("%d.%m.%Y %H:%M")
 html = ["""<!doctype html><meta charset=utf-8><title>UZ obsadenosť</title>
 <style>body{font-family:sans-serif;margin:20px}table{border-collapse:collapse;font-size:12px}
 td,th{border:1px solid #ccc;padding:3px 6px;text-align:center}th{background:#f2f2f2}
-.z{background:#c8f0c8}.o{background:#ffe8a8}.r{background:#ffb3b3}.n{color:#999}</style>"""]
-html.append(f"<h1>Obsadenosť vlakov (UZ)</h1><p>Aktualizované: {now} · chýb: {errors} · "
-            f"<a href='uz.csv'>CSV</a></p><p>Čísla = voľné miesta na úseku od odchodovej stanice po danú zastávku.</p>")
+.z{background:#c8f0c8}.o{background:#ffe8a8}.r{background:#ffb3b3}.n{color:#999}
+.w{background:#ffe0e0;padding:8px}</style>"""]
+html.append(f"<h1>Obsadenosť vlakov (UZ)</h1><p>Aktualizované: {now} · chýb: {errors} · captcha: {captchas} · "
+            f"<a href='uz.csv'>CSV</a></p><p>Čísla = voľné miesta na úseku od odchodovej stanice po danú zastávku. Čas odchodu je kyjevský.</p>")
+if blocked:
+    html.append("<p class=w>Zber bol prerušený (captcha UZ), dáta sú neúplné.</p>")
 
 for d in ("fwd", "rev"):
     gd = df[df["dir"] == d]
     for train, g in gd.groupby("train"):
-        dep = g["dep"].dropna().iloc[0] if g["dep"].notna().any() else ""
-        html.append(f"<h2>{DIR_TITLE[d]} · vlak {train} {dep}</h2>")
+        dep = g["dep"].iloc[0] if g["dep"].notna().any() else ""
+        html.append(f"<h2>{DIR_TITLE[d]} · vlak {train} · odchod {dep}</h2>")
         g = g.assign(pair=g["from"] + " → " + g["to"], clsl=g["cls"].map(lambda c: CLS_LABEL.get(c, c)))
         p = g.pivot_table(index="date", columns=["pair", "clsl"], values="free", aggfunc="sum")
-        order = {(a + " → " + b): (pos(a, d), pos(b, d)) for a, b in make_pairs() if direction(a, b) == d}
+        order = {(a + " → " + b): (pos(a, d), pos(b, d)) for a, b in pairs if direction(a, b) == d}
         cls_order = [CLS_LABEL.get(c, c) for c in (C.CLASSES_SHOWN or [])]
         cols = sorted(p.columns, key=lambda c: (order.get(c[0], (99, 99)),
                       cls_order.index(c[1]) if c[1] in cls_order else 9))
@@ -99,4 +127,4 @@ html.append("""<script>document.querySelectorAll('td').forEach(c=>{
 const v=parseInt(c.textContent);
 if(isNaN(v)){c.className='n'}else if(v<=5){c.className='r'}else if(v<=20){c.className='o'}else{c.className='z'}});</script>""")
 (pub / "index.html").write_text("\n".join(html), encoding="utf-8")
-print("rows:", len(df), "errors:", errors)
+print("rows:", len(df), "errors:", errors, "captcha:", captchas)

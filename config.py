@@ -1,21 +1,20 @@
-BASE_URL = "https://app.uz.gov.ua/api"
-TRIPS_PATH = "/v3/trips"
-PARAM_FROM, PARAM_TO, PARAM_DATE = "station_from_id", "station_to_id", "date"
-HEADERS = {"User-Agent": "Mozilla/5.0", "Accept-Language": "uk"}
+BASE_URL = "https://app.uz.gov.ua/api/v4"
 
-# poradie = poradie na trase Przemysl -> Kyiv; ID doplni z DevTools
-STOPS = {
-    "Przemysl": "ID",
-    "Lviv": "ID",
-    "Ternopil": "ID",
-    "Khmelnytskyi": "ID",
-    "Vinnytsia": "ID",
-    "Koziatyn 1": "ID",
-    "Kyiv-Pasazhyrskyi": "ID",
+# poradie = poradie na trase Przemysl -> Kyiv (ID zo stations?search=)
+STATIONS = {
+    "Przemysl": 5100096,
+    "Lviv": 2218000,
+    "Ternopil": 2218300,
+    "Khmelnytskyi": 2200300,
+    "Vinnytsia": 2200200,
+    "Koziatyn 1": 2200302,
+    "Kyiv-Pasazhyrskyi": 2200001,
 }
 
 FULL_MATRIX = False          # True = vsetky dvojice stanic
-TRAIN_NUMBERS = []           # napr. ["705"]; prazdne = vsetky vlaky
+TRAIN_NUMBERS = []           # napr. ["706Л"]; prazdne = vsetky vlaky
 CLASSES_SHOWN = ["C1", "C2"] # None = zobraz aj ostatne triedy
 DAYS_AHEAD = 31
-SLEEP = 1.5
+SLEEP = 4.0                  # pauza medzi dotazmi (s)
+JITTER = 2.0                 # nahodna pridavna pauza (s)
+CAPTCHA_WAIT = 120           # cakanie po captche (s), nasobi sa poctom pokusu
