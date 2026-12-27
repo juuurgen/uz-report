@@ -17,4 +17,5 @@ CLASSES_SHOWN = None         # None = vsetky triedy; alebo napr. ["C1", "C2"]
 DAYS_AHEAD = 31
 SLEEP = 4.0                  # pauza medzi dotazmi (s)
 JITTER = 2.0                 # nahodna pridavna pauza (s)
-CAPTCHA_WAIT = 120           # cakanie po captche (s), nasobi sa poctom pokusu
+CAPTCHA_WAIT = 120           # cakanie po captche v priebehu zberu (s), nasobi sa poctom pokusu
+CAPTCHA_WAIT_START = 15      # cakanie po captche na samom zaciatku (s), potom sa hned konci a workflow skusi novy server

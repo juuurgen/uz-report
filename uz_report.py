@@ -88,7 +88,10 @@ for date in all_dates:
             except Captcha:
                 captchas += 1
                 print("CAPTCHA", date, a, b, "pokus", attempt + 1)
-                time.sleep(C.CAPTCHA_WAIT * (attempt + 1))
+                if not ok and attempt >= 1:
+                    print("Blokovane uz na zaciatku, koncim (workflow skusi novy server)")
+                    sys.exit(3)
+                time.sleep(C.CAPTCHA_WAIT_START if not ok else C.CAPTCHA_WAIT * (attempt + 1))
                 new_session(rotate=True)
             except Exception as e:
                 errors += 1; print("ERR", date, a, b, e); break

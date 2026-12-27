@@ -11,23 +11,68 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
-  build:
+  build1:
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.run.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - id: run
+        continue-on-error: true
+        run: python uz_report.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: raw-sample-1, path: raw/ }
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.run.outcome == 'success'
+        with: { path: public }
+  build2:
+    needs: build1
+    if: needs.build1.outputs.ok != 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.run.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - id: run
+        continue-on-error: true
+        run: python uz_report.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: raw-sample-2, path: raw/ }
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.run.outcome == 'success'
+        with: { path: public }
+  build3:
+    needs: [build1, build2]
+    if: needs.build1.outputs.ok != 'true' && needs.build2.outputs.ok != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt
-      - run: python uz_report.py
-        env:
-          UZ_TOKEN: ${{ secrets.UZ_TOKEN }}
+      - id: run
+        continue-on-error: true
+        run: python uz_report.py
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: raw-sample, path: raw/ }
+        with: { name: raw-sample-3, path: raw/ }
       - uses: actions/upload-pages-artifact@v3
+        if: steps.run.outcome == 'success'
         with: { path: public }
+      - name: Fail after third unsuccessful attempt
+        if: steps.run.outcome != 'success'
+        run: exit 1
   deploy:
-    needs: build
+    needs: [build1, build2, build3]
+    if: always() && (needs.build1.outputs.ok == 'true' || needs.build2.outputs.ok == 'true' || needs.build3.result == 'success')
     runs-on: ubuntu-latest
     environment:
       name: github-pages
