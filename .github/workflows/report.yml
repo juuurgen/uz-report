@@ -11,10 +11,12 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
-  build1:
+  collect1:
     runs-on: ubuntu-latest
-    outputs:
-      ok: ${{ steps.run.outcome == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,61 +24,95 @@ jobs:
       - run: pip install -r requirements.txt
       - id: run
         continue-on-error: true
-        run: python uz_report.py
+        run: python uz_report.py collect ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: raw-sample-1, path: raw/ }
-      - uses: actions/upload-pages-artifact@v3
         if: steps.run.outcome == 'success'
-        with: { path: public }
-  build2:
-    needs: build1
-    if: needs.build1.outputs.ok != 'true'
+        with:
+          name: shard-${{ matrix.shard }}-r1
+          path: raw/
+          if-no-files-found: ignore
+  collect2:
+    needs: collect1
+    if: always()
     runs-on: ubuntu-latest
-    outputs:
-      ok: ${{ steps.run.outcome == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
-      - name: Wait before retry
-        run: sleep 600
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: shard-${{ matrix.shard }}-r*
+          path: prev
+          merge-multiple: true
+      - name: Wait before retry (only if this shard is missing)
+        run: |
+          if [ ! -f prev/shard_${{ matrix.shard }}.json ]; then sleep 600; fi
       - id: run
         continue-on-error: true
-        run: python uz_report.py
+        run: python uz_report.py collect ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: raw-sample-2, path: raw/ }
-      - uses: actions/upload-pages-artifact@v3
         if: steps.run.outcome == 'success'
-        with: { path: public }
-  build3:
-    needs: [build1, build2]
-    if: needs.build1.outputs.ok != 'true' && needs.build2.outputs.ok != 'true'
+        with:
+          name: shard-${{ matrix.shard }}-r2
+          path: raw/
+          if-no-files-found: ignore
+  collect3:
+    needs: collect2
+    if: always()
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
-      - name: Wait before retry
-        run: sleep 900
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: shard-${{ matrix.shard }}-r*
+          path: prev
+          merge-multiple: true
+      - name: Wait before retry (only if this shard is missing)
+        run: |
+          if [ ! -f prev/shard_${{ matrix.shard }}.json ]; then sleep 900; fi
       - id: run
         continue-on-error: true
-        run: python uz_report.py
+        run: python uz_report.py collect ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: raw-sample-3, path: raw/ }
-      - uses: actions/upload-pages-artifact@v3
         if: steps.run.outcome == 'success'
+        with:
+          name: shard-${{ matrix.shard }}-r3
+          path: raw/
+          if-no-files-found: ignore
+  render:
+    needs: collect3
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: shard-*
+          path: shards
+          merge-multiple: true
+      - run: python uz_report.py render
+      - uses: actions/upload-pages-artifact@v3
         with: { path: public }
-      - name: Fail after third unsuccessful attempt
-        if: steps.run.outcome != 'success'
-        run: exit 1
   deploy:
-    needs: [build1, build2, build3]
-    if: always() && (needs.build1.outputs.ok == 'true' || needs.build2.outputs.ok == 'true' || needs.build3.result == 'success')
+    needs: render
     runs-on: ubuntu-latest
     environment:
       name: github-pages

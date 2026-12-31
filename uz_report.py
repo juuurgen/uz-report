@@ -1,4 +1,4 @@
-import sys, re, json, time, uuid, random, pathlib, datetime as dt
+import sys, re, json, time, uuid, random, pathlib, glob, datetime as dt
 from zoneinfo import ZoneInfo
 from curl_cffi import requests as cr
 import pandas as pd
@@ -8,12 +8,11 @@ import rules as R
 TZ = ZoneInfo("Europe/Bratislava")
 KYIV = ZoneInfo("Europe/Kyiv")
 today = dt.datetime.now(TZ).date()
-pub = pathlib.Path("public"); pub.mkdir(exist_ok=True)
-pathlib.Path("raw").mkdir(exist_ok=True)
 
 names = list(C.STATIONS); N = len(names)
 idx = {n: i for i, n in enumerate(names)}
 MISSING = "vypredané / chyba"
+ok = set()
 
 IMPS = ["safari17_0", "chrome"]
 imp_i = 0
@@ -30,7 +29,6 @@ def new_session(rotate=False):
         "x-client-locale": "en", "x-session-id": str(uuid.uuid4()),
         "x-user-agent": "UZ/2 Web/1 User/guest"})
     print("session:", imp)
-new_session()
 
 class Captcha(Exception): pass
 
@@ -77,43 +75,50 @@ def parse(data):
 
 pairs = make_pairs()
 all_dates = [(today + dt.timedelta(days=i)).isoformat() for i in range(C.DAYS_AHEAD)]
-rows, ok, errors, captchas, saved, blocked = [], set(), 0, 0, False, False
-for date in all_dates:
-    if blocked: break
-    for a, b in pairs:
-        data = None
-        for attempt in range(3):
-            try:
-                data = fetch(a, b, date); break
-            except Captcha:
-                captchas += 1
-                print("CAPTCHA", date, a, b, "pokus", attempt + 1)
-                if not ok and attempt >= 1:
-                    print("Blokovane uz na zaciatku, koncim (workflow skusi novy server)")
-                    sys.exit(3)
-                time.sleep(C.CAPTCHA_WAIT_START if not ok else C.CAPTCHA_WAIT * (attempt + 1))
-                new_session(rotate=True)
-            except Exception as e:
-                errors += 1; print("ERR", date, a, b, e); break
-        else:
-            blocked = True; break
-        if data is not None:
-            ok.add((date, a, b))
-            if not saved:
-                pathlib.Path("raw/sample.json").write_text(
-                    json.dumps(data, ensure_ascii=False, indent=2)); saved = True
-            for x in parse(data):
-                if C.TRAIN_NUMBERS and train_no(x["train"]) not in C.TRAIN_NUMBERS: continue
-                if C.CLASSES_SHOWN and x["cls"] not in C.CLASSES_SHOWN: continue
-                rows.append({"date": date, "from": a, "to": b,
-                             "dir": direction(a, b), **x})
-        time.sleep(C.SLEEP + random.random() * C.JITTER)
 
-df = pd.DataFrame(rows)
-if df.empty:
-    print("Ziadne data"); sys.exit(1)
-df["free"] = pd.to_numeric(df["free"], errors="coerce")
-df.to_csv(pub / "uz.csv", index=False)
+def collect(shard):
+    pathlib.Path("raw").mkdir(exist_ok=True)
+    if pathlib.Path("prev", f"shard_{shard}.json").exists():
+        print("Cast", shard, "je uz hotova z predchadzajuceho pokusu")
+        return
+    new_session()
+    my_dates = all_dates[shard::C.SHARDS]
+    rows, done, errors, captchas, blocked = [], [], 0, 0, False
+    for date in my_dates:
+        if blocked: break
+        for a, b in pairs:
+            data = None
+            for attempt in range(3):
+                try:
+                    data = fetch(a, b, date); break
+                except Captcha:
+                    captchas += 1
+                    print("CAPTCHA", date, a, b, "pokus", attempt + 1)
+                    if not done and attempt >= 1:
+                        print("Blokovane uz na zaciatku, koncim (workflow skusi novy server)")
+                        sys.exit(3)
+                    time.sleep(C.CAPTCHA_WAIT_START if not done else C.CAPTCHA_WAIT * (attempt + 1))
+                    new_session(rotate=True)
+                except Exception as e:
+                    errors += 1; print("ERR", date, a, b, e); break
+            else:
+                blocked = True; break
+            if data is not None:
+                done.append([date, a, b])
+                for x in parse(data):
+                    if C.TRAIN_NUMBERS and train_no(x["train"]) not in C.TRAIN_NUMBERS: continue
+                    if C.CLASSES_SHOWN and x["cls"] not in C.CLASSES_SHOWN: continue
+                    rows.append({"date": date, "from": a, "to": b,
+                                 "dir": direction(a, b), **x})
+            time.sleep(C.SLEEP + random.random() * C.JITTER)
+    if not done:
+        print("Ziadne data"); sys.exit(1)
+    out = {"shard": shard, "rows": rows, "ok": done, "errors": errors,
+           "captchas": captchas, "blocked": blocked}
+    pathlib.Path("raw", f"shard_{shard}.json").write_text(
+        json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    print("Cast", shard, "hotova: dotazov", len(done), "riadkov", len(rows),
+          "chyb", errors, "captcha", captchas)
 
 def status(g, date, a, b):
     if (date, a, b) not in ok:
@@ -139,8 +144,33 @@ def decide(g, date, d, tdates):
     lvl, ban = R.RULES[tuple(sts)]
     return R.LEVELS[lvl], R.BAN[d].get(ban, "")
 
-now = dt.datetime.now(TZ).strftime("%d.%m.%Y %H:%M")
-html = ["""<!doctype html><meta charset=utf-8><title>UZ obsadenosť</title>
+def render():
+    global ok
+    pub = pathlib.Path("public"); pub.mkdir(exist_ok=True)
+    files = sorted(glob.glob("shards/**/shard_*.json", recursive=True))
+    loaded, seen = [], set()
+    for f in files:
+        d0 = json.loads(pathlib.Path(f).read_text(encoding="utf-8"))
+        if d0["shard"] in seen: continue
+        seen.add(d0["shard"]); loaded.append(d0)
+    if not loaded:
+        print("Ziadne casti zberu"); sys.exit(1)
+    rows = [r for d0 in loaded for r in d0["rows"]]
+    ok = set(tuple(x) for d0 in loaded for x in d0["ok"])
+    errors = sum(d0["errors"] for d0 in loaded)
+    captchas = sum(d0["captchas"] for d0 in loaded)
+    missing = C.SHARDS - len(loaded)
+    blocked = missing > 0 or any(d0["blocked"] for d0 in loaded)
+    print("casti:", len(loaded), "z", C.SHARDS, "chyb", errors, "captcha", captchas)
+
+    df = pd.DataFrame(rows)
+    if df.empty:
+        print("Ziadne data"); sys.exit(1)
+    df["free"] = pd.to_numeric(df["free"], errors="coerce")
+    df.to_csv(pub / "uz.csv", index=False)
+
+    now = dt.datetime.now(TZ).strftime("%d.%m.%Y %H:%M")
+    html = ["""<!doctype html><meta charset=utf-8><title>UZ obsadenosť</title>
 <style>body{font-family:sans-serif;margin:20px}table{border-collapse:collapse;font-size:12px}
 td,th{border:1px solid #ccc;padding:3px 6px;text-align:center}th{background:#f2f2f2}
 .z{background:#c8f0c8}.o{background:#ffe8a8}.r{background:#ffb3b3}.n{color:#999}
@@ -149,41 +179,51 @@ td,th{border:1px solid #ccc;padding:3px 6px;text-align:center}th{background:#f2f
 .p4{background:#ff0000;color:#fff;font-weight:bold}.p5{background:#da70d6;font-weight:bold}.pZ{background:#a6a6a6;font-weight:bold}.pq{background:#eee;color:#666}
 .w{background:#ffe0e0;padding:8px}
 .box{background:#eef4ff;border:1px solid #9bb8f0;padding:8px 12px;margin:10px 0;font-size:13px}</style>"""]
-html.append(f"<h1>Obsadenosť vlakov (UZ)</h1><p>Aktualizované: {now} · chýb: {errors} · captcha: {captchas} · "
-            f"<a href='uz.csv'>CSV</a></p>")
-html.append("<div class=box><b>Automatická aktualizácia</b><br>"
-            "Zber sa snaží spúšťať každé 2 hodiny, no UZ ho občas zablokuje (captcha). Vtedy sa stránka neaktualizuje a zostáva predchádzajúca verzia, "
-            "preto sa dáta obnovujú nepravidelne.<br>"
-            "Zber trvá približne 30 minút. Čas dokončenia posledného zberu je v riadku „Aktualizované“ vyššie.</div>")
-html.append(f"<p>Čísla = voľné miesta na úseku. "
-            f"„{MISSING}“ = UZ nevrátilo žiadne miesta (vypredané, vlak nejazdí alebo chyba zberu). "
-            f"Stĺpec „Uplatniť“ vychádza z tabuľky pravidiel: obs = obsadené, 1 = zostala len 1. trieda, prázdne = voľné.</p>")
-html.append("<p><b>Legenda:</b> N nevybráno · 2 normál · 3 stred · 4 špička · 5 superšpička · Z zákaz predaja · ? bez dát</p>")
-if blocked:
-    html.append("<p class=w>Zber bol prerušený (captcha UZ), dáta sú neúplné.</p>")
+    html.append(f"<h1>Obsadenosť vlakov (UZ)</h1><p>Aktualizované: {now} · chýb: {errors} · captcha: {captchas} · "
+                f"<a href='uz.csv'>CSV</a></p>")
+    html.append("<div class=box><b>Automatická aktualizácia</b><br>"
+                "Zber sa snaží spúšťať každé 2 hodiny, no UZ ho občas zablokuje (captcha). Vtedy sa stránka neaktualizuje a zostáva predchádzajúca verzia, "
+                "preto sa dáta obnovujú nepravidelne.<br>"
+                "Zber trvá približne 30 minút. Čas dokončenia posledného zberu je v riadku „Aktualizované“ vyššie.</div>")
+    html.append(f"<p>Čísla = voľné miesta na úseku. "
+                f"„{MISSING}“ = UZ nevrátilo žiadne miesta (vypredané, vlak nejazdí alebo chyba zberu). "
+                f"Stĺpec „Uplatniť“ vychádza z tabuľky pravidiel: obs = obsadené, 1 = zostala len 1. trieda, prázdne = voľné.</p>")
+    html.append("<p><b>Legenda:</b> N nevybráno · 2 normál · 3 stred · 4 špička · 5 superšpička · Z zákaz predaja · ? bez dát</p>")
+    if blocked:
+        html.append("<p class=w>Casť dňí sa nepodarilo načítať (captcha UZ), tie sú označené ako „? bez dát“.</p>")
 
-for d in ("fwd", "rev"):
-    gd = df[df["dir"] == d]
-    for train, g in gd.groupby("train"):
-        html.append(f"<h2>{DIR_TITLE[d]} · vlak {train}</h2>")
-        tdates = set(g["date"])
-        g = g.assign(pair=g["from"] + " → " + g["to"], clsl=g["cls"].map(lambda c: CLS_LABEL.get(c, c)))
-        p = g.pivot_table(index="date", columns=["pair", "clsl"], values="free", aggfunc="sum")
-        pairs_d = sorted([(a, b) for a, b in pairs if direction(a, b) == d],
-                         key=lambda x: (pos(x[0], d), pos(x[1], d)))
-        cls_order = [CLS_LABEL.get(c, c) for c in (C.CLASSES_SHOWN or [])]
-        classes = sorted(g["clsl"].unique(), key=lambda c: (cls_order.index(c) if c in cls_order else 9, c))
-        cols = pd.MultiIndex.from_tuples([(a + " → " + b, c) for a, b in pairs_d for c in classes])
-        p = p.reindex(index=all_dates, columns=cols)
-        disp = p.apply(lambda col: col.map(lambda v: MISSING if pd.isna(v) else str(int(v))))
-        res = [decide(g, dte, d, tdates) for dte in all_dates]
-        disp[("Uplatniť", "Pásmo")] = [r[0] for r in res]
-        disp[("Uplatniť", "Dodatok")] = [r[1] for r in res]
-        html.append(disp.to_html())
+    for d in ("fwd", "rev"):
+        gd = df[df["dir"] == d]
+        for train, g in gd.groupby("train"):
+            html.append(f"<h2>{DIR_TITLE[d]} · vlak {train}</h2>")
+            tdates = set(g["date"])
+            g = g.assign(pair=g["from"] + " → " + g["to"], clsl=g["cls"].map(lambda c: CLS_LABEL.get(c, c)))
+            p = g.pivot_table(index="date", columns=["pair", "clsl"], values="free", aggfunc="sum")
+            pairs_d = sorted([(a, b) for a, b in pairs if direction(a, b) == d],
+                             key=lambda x: (pos(x[0], d), pos(x[1], d)))
+            cls_order = [CLS_LABEL.get(c, c) for c in (C.CLASSES_SHOWN or [])]
+            classes = sorted(g["clsl"].unique(), key=lambda c: (cls_order.index(c) if c in cls_order else 9, c))
+            cols = pd.MultiIndex.from_tuples([(a + " → " + b, c) for a, b in pairs_d for c in classes])
+            p = p.reindex(index=all_dates, columns=cols)
+            disp = p.apply(lambda col: col.map(lambda v: MISSING if pd.isna(v) else str(int(v))))
+            res = [decide(g, dte, d, tdates) for dte in all_dates]
+            disp[("Uplatniť", "Pásmo")] = [r[0] for r in res]
+            disp[("Uplatniť", "Dodatok")] = [r[1] for r in res]
+            html.append(disp.to_html())
 
-html.append("""<script>document.querySelectorAll('td').forEach(c=>{
+    html.append("""<script>document.querySelectorAll('td').forEach(c=>{
 const t=c.textContent.trim();const v=parseInt(t);const m=t.match(/^([N2345Z?]): /);
 if(m){c.className='p'+(m[1]=='?'?'q':m[1])}
 else if(t.startsWith('vyp')){c.className='v'}else if(isNaN(v)){c.className='n'}else if(v<=5){c.className='r'}else if(v<=20){c.className='o'}else{c.className='z'}});</script>""")
-(pub / "index.html").write_text("\n".join(html), encoding="utf-8")
-print("rows:", len(df), "errors:", errors, "captcha:", captchas)
+    (pub / "index.html").write_text("\n".join(html), encoding="utf-8")
+    print("rows:", len(df))
+
+if __name__ == "__main__":
+    mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    if mode == "collect":
+        collect(int(sys.argv[2]))
+    elif mode == "render":
+        render()
+    else:
+        print("pouzitie: uz_report.py collect <cast> | render")
+        sys.exit(2)
