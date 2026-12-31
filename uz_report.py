@@ -151,10 +151,10 @@ td,th{border:1px solid #ccc;padding:3px 6px;text-align:center}th{background:#f2f
 .box{background:#eef4ff;border:1px solid #9bb8f0;padding:8px 12px;margin:10px 0;font-size:13px}</style>"""]
 html.append(f"<h1>Obsadenosť vlakov (UZ)</h1><p>Aktualizované: {now} · chýb: {errors} · captcha: {captchas} · "
             f"<a href='uz.csv'>CSV</a></p>")
-html.append("<div class=box><b>Automatická aktualizácia 7× denne</b> (každých 3,5 hodiny)<br>"
-            "6:00, 9:30, 13:00, 16:30, 20:00, 23:30 a 3:00.<br>"
-            "Každá aktualizácia trvá ničo cez 30 minút a to treba pripočítať ku času kedy začala. "
-            "Presný čas posledného zberu je v riadku „Aktualizované“ vyššie.</div>")
+html.append("<div class=box><b>Automatická aktualizácia</b><br>"
+            "Zber sa snaží spúšťať každé 2 hodiny, no UZ ho občas zablokuje (captcha). Vtedy sa stránka neaktualizuje a zostáva predchádzajúca verzia, "
+            "preto sa dáta obnovujú nepravidelne.<br>"
+            "Zber trvá približne 30 minút. Čas dokončenia posledného zberu je v riadku „Aktualizované“ vyššie.</div>")
 html.append(f"<p>Čísla = voľné miesta na úseku. "
             f"„{MISSING}“ = UZ nevrátilo žiadne miesta (vypredané, vlak nejazdí alebo chyba zberu). "
             f"Stĺpec „Uplatniť“ vychádza z tabuľky pravidiel: obs = obsadené, 1 = zostala len 1. trieda, prázdne = voľné.</p>")

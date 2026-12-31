@@ -36,6 +36,8 @@ jobs:
     outputs:
       ok: ${{ steps.run.outcome == 'success' }}
     steps:
+      - name: Wait before retry
+        run: sleep 600
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
@@ -54,6 +56,8 @@ jobs:
     if: needs.build1.outputs.ok != 'true' && needs.build2.outputs.ok != 'true'
     runs-on: ubuntu-latest
     steps:
+      - name: Wait before retry
+        run: sleep 900
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
