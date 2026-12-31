@@ -182,15 +182,17 @@ td,th{border:1px solid #ccc;padding:3px 6px;text-align:center}th{background:#f2f
     html.append(f"<h1>Obsadenosť vlakov (UZ)</h1><p>Aktualizované: {now} · chýb: {errors} · captcha: {captchas} · "
                 f"<a href='uz.csv'>CSV</a></p>")
     html.append("<div class=box><b>Automatická aktualizácia</b><br>"
-                "Zber sa snaží spúšťať každé 2 hodiny, no UZ ho občas zablokuje (captcha). Vtedy sa stránka neaktualizuje a zostáva predchádzajúca verzia, "
-                "preto sa dáta obnovujú nepravidelne.<br>"
-                "Zber trvá približne 30 minút. Čas dokončenia posledného zberu je v riadku „Aktualizované“ vyššie.</div>")
+                "Stránka sa aktualizuje 12× denne, každé 2 hodiny (0:00, 2:00, 4:00, …, 22:00 SEČ; v lete o hodinu neskôr). "
+                "Zber zvyčajne trvá do 15 minút, pri opakovaných pokusoch aj dlhšie.<br>"
+                "Ak UZ zber zablokuje (captcha), dni, ktoré sa nepodarilo načítať, sú označené „? bez dát“ a pri ďalšej aktualizácii sa skúsia znova. "
+                "Ak sa nenačíta nič, stránka zostane vo svojej predchádzajúcej verzii.<br>"
+                "Čas poslednej aktualizácie je v riadku „Aktualizované“ vyššie.</div>")
     html.append(f"<p>Čísla = voľné miesta na úseku. "
                 f"„{MISSING}“ = UZ nevrátilo žiadne miesta (vypredané, vlak nejazdí alebo chyba zberu). "
                 f"Stĺpec „Uplatniť“ vychádza z tabuľky pravidiel: obs = obsadené, 1 = zostala len 1. trieda, prázdne = voľné.</p>")
     html.append("<p><b>Legenda:</b> N nevybráno · 2 normál · 3 stred · 4 špička · 5 superšpička · Z zákaz predaja · ? bez dát</p>")
     if blocked:
-        html.append("<p class=w>Casť dňí sa nepodarilo načítať (captcha UZ), tie sú označené ako „? bez dát“.</p>")
+        html.append("<p class=w>Časť dní sa nepodarilo načítať (captcha UZ), tie sú označené ako „? bez dát“.</p>")
 
     for d in ("fwd", "rev"):
         gd = df[df["dir"] == d]
