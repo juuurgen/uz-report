@@ -278,7 +278,7 @@ td,th{border:1px solid #ccc;padding:3px 6px;text-align:center}th{background:#f2f
             res = [decide(g, dte, d, tdates) for dte in all_dates]
             disp[("Uplatniť", "Pásmo")] = [r[0] for r in res]
             disp[("Uplatniť", "Dodatok")] = [r[1] for r in res]
-            disp[("Aktuálnosť", "Úje z")] = [("⚠ " + fmt_t(stale_by_date[x])) if x in stale_by_date else "" for x in all_dates]
+            disp[("Aktuálnosť", "Údaj z")] = [("⚠ " + fmt_t(stale_by_date[x])) if x in stale_by_date else "" for x in all_dates]
             html.append(disp.to_html())
 
     html.append("""<script>document.querySelectorAll('td').forEach(c=>{
