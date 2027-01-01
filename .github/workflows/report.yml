@@ -1,7 +1,7 @@
 name: UZ report
 on:
   schedule:
-    - cron: "0 1-23/2 * * *"
+    - cron: "15 1-23/2 * * *"
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,89 +12,40 @@ concurrency:
   cancel-in-progress: false
 jobs:
   collect1:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install -r requirements.txt
-      - id: run
-        continue-on-error: true
-        run: python uz_report.py collect ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
-        if: steps.run.outcome == 'success'
-        with:
-          name: shard-${{ matrix.shard }}-r1
-          path: raw/
-          if-no-files-found: ignore
+    uses: ./.github/workflows/collect.yml
+    with:
+      round: 1
+      wait: 0
   collect2:
     needs: collect1
     if: always()
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install -r requirements.txt
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          pattern: shard-${{ matrix.shard }}-r*
-          path: prev
-          merge-multiple: true
-      - name: Wait before retry (only if this shard is missing)
-        run: |
-          if [ ! -f prev/shard_${{ matrix.shard }}.json ]; then sleep 600; fi
-      - id: run
-        continue-on-error: true
-        run: python uz_report.py collect ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
-        if: steps.run.outcome == 'success'
-        with:
-          name: shard-${{ matrix.shard }}-r2
-          path: raw/
-          if-no-files-found: ignore
+    uses: ./.github/workflows/collect.yml
+    with:
+      round: 2
+      wait: 300
   collect3:
     needs: collect2
     if: always()
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install -r requirements.txt
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          pattern: shard-${{ matrix.shard }}-r*
-          path: prev
-          merge-multiple: true
-      - name: Wait before retry (only if this shard is missing)
-        run: |
-          if [ ! -f prev/shard_${{ matrix.shard }}.json ]; then sleep 900; fi
-      - id: run
-        continue-on-error: true
-        run: python uz_report.py collect ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
-        if: steps.run.outcome == 'success'
-        with:
-          name: shard-${{ matrix.shard }}-r3
-          path: raw/
-          if-no-files-found: ignore
-  render:
+    uses: ./.github/workflows/collect.yml
+    with:
+      round: 3
+      wait: 600
+  collect4:
     needs: collect3
+    if: always()
+    uses: ./.github/workflows/collect.yml
+    with:
+      round: 4
+      wait: 900
+  collect5:
+    needs: collect4
+    if: always()
+    uses: ./.github/workflows/collect.yml
+    with:
+      round: 5
+      wait: 1200
+  render:
+    needs: collect5
     if: always()
     runs-on: ubuntu-latest
     steps:
